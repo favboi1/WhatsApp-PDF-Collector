@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# WhatsApp authentication and browser sessions
+whatsapp_profile/
+browser_data/
+.whatsapp-profile/
+playwright/.auth/
+
+# Downloaded documents
+downloads/
+*.pdf
+
+# Logs
+logs/
+*.log
+
+# Environment variables and secrets
+.env
+.env.*
+
+# IDE
+.vscode/
