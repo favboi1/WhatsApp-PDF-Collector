@@ -3,6 +3,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
+from browser_session import WhatsAppBrowserSession
 from models import DocumentCandidate, DownloadRecord
 from storage import load_records, save_records, successful_document_ids
 
@@ -43,6 +44,50 @@ class StorageTests(unittest.TestCase):
             save_records([record], path)
             self.assertEqual(load_records(path), [record])
             self.assertEqual(successful_document_ids(path), {"message-1"})
+
+
+class BrowserAuthenticationTests(unittest.TestCase):
+    def test_detects_visible_logged_in_chat_screen(self) -> None:
+        class PageStub:
+            def is_closed(self) -> bool:
+                return False
+
+            def locator(self, selector: str) -> "BodyStub":
+                return BodyStub("Search or start a new chat\nArchived\nGroups")
+
+        class BodyStub:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def inner_text(self, timeout: int) -> str:
+                return self.text
+
+        session = WhatsAppBrowserSession()
+        session._context = object()
+        session._page = PageStub()
+
+        self.assertTrue(session.is_authenticated())
+
+    def test_does_not_treat_qr_screen_as_authenticated(self) -> None:
+        class PageStub:
+            def is_closed(self) -> bool:
+                return False
+
+            def locator(self, selector: str) -> "BodyStub":
+                return BodyStub("Scan the QR code to link a device")
+
+        class BodyStub:
+            def __init__(self, text: str) -> None:
+                self.text = text
+
+            def inner_text(self, timeout: int) -> str:
+                return self.text
+
+        session = WhatsAppBrowserSession()
+        session._context = object()
+        session._page = PageStub()
+
+        self.assertFalse(session.is_authenticated())
 
 
 if __name__ == "__main__":

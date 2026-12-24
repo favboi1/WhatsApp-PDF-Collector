@@ -19,6 +19,8 @@ class CollectorApp:
 		self.start_date = tk.StringVar(value=DEFAULT_START_DATE)
 		self.end_date = tk.StringVar(value=DEFAULT_END_DATE)
 		self.status = tk.StringVar(value="Not connected")
+		self._login_alert_shown = False
+		self._auth_poll_id: str | None = None
 
 		root.title("WhatsApp PDF Report Collector")
 		root.geometry("1040x680")
@@ -123,17 +125,51 @@ class CollectorApp:
 			self.connect_button.configure(state="normal")
 			messagebox.showerror("Connection failed", str(exc), parent=self.root)
 			return
-		self.status.set("WhatsApp Web opened; scan its QR code manually if requested")
-		self.connect_button.configure(state="normal")
+		self.status.set("WhatsApp opened; waiting for QR login")
+		self._login_alert_shown = False
+		self.connect_button.configure(state="disabled")
 		self.disconnect_button.configure(state="normal")
+		self._schedule_authentication_check()
+
+	def _schedule_authentication_check(self) -> None:
+		if self._auth_poll_id is None:
+			self._auth_poll_id = self.root.after(1500, self._check_authentication)
+
+	def _check_authentication(self) -> None:
+		self._auth_poll_id = None
+		if not self.session.connected:
+			self.status.set("Browser closed")
+			self.connect_button.configure(state="normal")
+			self.disconnect_button.configure(state="disabled")
+			self._login_alert_shown = False
+			return
+
+		if self.session.is_authenticated():
+			self.status.set("Connected to WhatsApp")
+			if not self._login_alert_shown:
+				self._login_alert_shown = True
+				messagebox.showinfo(
+					"WhatsApp connected",
+					"WhatsApp Web login was detected in the dedicated browser profile.",
+					parent=self.root,
+				)
+		else:
+			self.status.set("Waiting for WhatsApp QR login")
+			self._login_alert_shown = False
+		self._schedule_authentication_check()
 
 	def _disconnect(self) -> None:
+		if self._auth_poll_id is not None:
+			self.root.after_cancel(self._auth_poll_id)
+			self._auth_poll_id = None
 		try:
 			self.session.close()
 		except Exception as exc:
 			self.logger.exception("Could not close the browser session")
 			messagebox.showerror("Close failed", str(exc), parent=self.root)
 		self.disconnect_button.configure(state="disabled")
+		self.connect_button.configure(state="normal")
+		self._login_alert_shown = False
 		self.status.set("Browser closed; local session remains on this computer")
 
 	def _select_all(self) -> None:
@@ -149,6 +185,9 @@ class CollectorApp:
 		self.status.set("CSV exported to the local logs folder")
 
 	def _close(self) -> None:
+		if self._auth_poll_id is not None:
+			self.root.after_cancel(self._auth_poll_id)
+			self._auth_poll_id = None
 		try:
 			self.session.close()
 		except Exception:

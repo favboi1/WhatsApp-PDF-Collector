@@ -26,6 +26,15 @@ class WhatsAppBrowserSession:
     def connected(self) -> bool:
         return self._context is not None and self._page is not None and not self._page.is_closed()
 
+    def is_authenticated(self) -> bool:
+        if not self.connected or self._page is None:
+            return False
+        try:
+            visible_text = self._page.locator("body").inner_text(timeout=2_000)
+        except PlaywrightError:
+            return False
+        return "Search or start a new chat" in visible_text
+
     def connect(self) -> Page:
         if self.connected:
             return self._page  # type: ignore[return-value]
